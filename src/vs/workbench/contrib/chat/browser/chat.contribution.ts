@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { timeout } from '../../../../base/common/async.js';
+import { Codicon } from '../../../../base/common/codicons.js';
 import { Event } from '../../../../base/common/event.js';
 import { MarkdownString, isMarkdownString } from '../../../../base/common/htmlContent.js';
 import { Disposable, DisposableMap } from '../../../../base/common/lifecycle.js';
@@ -23,9 +24,11 @@ import { McpAccessValue, McpAutoStartValue, mcpAccessConfig, mcpAutoStartConfig,
 import product from '../../../../platform/product/common/product.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
 import { EditorPaneDescriptor, IEditorPaneRegistry } from '../../../browser/editor.js';
+import { ViewPaneContainer } from '../../../browser/parts/views/viewPaneContainer.js';
 import { Extensions, IConfigurationMigrationRegistry } from '../../../common/configuration.js';
 import { IWorkbenchContribution, WorkbenchPhase, registerWorkbenchContribution2 } from '../../../common/contributions.js';
 import { EditorExtensions, IEditorFactoryRegistry } from '../../../common/editor.js';
+import { Extensions as ViewExtensions, IViewContainersRegistry, IViewsRegistry, ViewContainerLocation } from '../../../common/views.js';
 import { IWorkbenchAssignmentService } from '../../../services/assignment/common/assignmentService.js';
 import { ChatEntitlement, IChatEntitlementService } from '../../../services/chat/common/chatEntitlementService.js';
 import { IEditorResolverService, RegisteredEditorPriority } from '../../../services/editor/common/editorResolverService.js';
@@ -62,6 +65,7 @@ import { PromptsService } from '../common/promptSyntax/service/promptsServiceImp
 import { LanguageModelToolsExtensionPointHandler } from '../common/tools/languageModelToolsContribution.js';
 import { BuiltinToolsContribution } from '../common/tools/tools.js';
 import { IVoiceChatService, VoiceChatService } from '../common/voiceChatService.js';
+import { ChatToolInsightsService, IChatToolInsightsService } from '../common/chatToolInsights.js';
 import { registerChatAccessibilityActions } from './actions/chatAccessibilityActions.js';
 import { AgentChatAccessibilityHelp, EditsChatAccessibilityHelp, PanelChatAccessibilityHelp, QuickChatAccessibilityHelp } from './actions/chatAccessibilityHelp.js';
 import { ACTION_ID_NEW_CHAT, CopilotTitleBarMenuRendering, ModeOpenChatGlobalAction, registerChatActions } from './actions/chatActions.js';
@@ -71,6 +75,7 @@ import { registerChatContextActions } from './actions/chatContextActions.js';
 import { ContinueChatInSessionActionRendering } from './actions/chatContinueInAction.js';
 import { registerChatCopyActions } from './actions/chatCopyActions.js';
 import { registerChatDeveloperActions } from './actions/chatDeveloperActions.js';
+import { registerChatDebugVisualizationActions } from './actions/chatDebugVisualization.js';
 import { ChatSubmitAction, registerChatExecuteActions } from './actions/chatExecuteActions.js';
 import { registerChatFileTreeActions } from './actions/chatFileTreeActions.js';
 import { ChatGettingStartedContribution } from './actions/chatGettingStarted.js';
@@ -132,6 +137,7 @@ import { ConfigureToolSets, UserToolSetsContributions } from './tools/toolSetsCo
 import { ChatViewsWelcomeHandler } from './viewsWelcome/chatViewsWelcomeHandler.js';
 import { ChatWidgetService } from './chatWidgetService.js';
 import { ChatWindowNotifier } from './chatWindowNotifier.js';
+import { ChatDebugViewPane, CHAT_DEBUG_VIEW_ID } from './chatDebugViewPane.js';
 
 const toolReferenceNameEnumValues: string[] = [];
 const toolReferenceNameEnumDescriptions: string[] = [];
@@ -1213,6 +1219,7 @@ registerMoveActions();
 registerNewChatActions();
 registerChatContextActions();
 registerChatDeveloperActions();
+registerChatDebugVisualizationActions();
 registerChatEditorActions();
 registerChatElicitationActions();
 registerChatToolActions();
@@ -1248,5 +1255,30 @@ registerSingleton(IChatAttachmentResolveService, ChatAttachmentResolveService, I
 registerSingleton(IChatTodoListService, ChatTodoListService, InstantiationType.Delayed);
 registerSingleton(IChatOutputRendererService, ChatOutputRendererService, InstantiationType.Delayed);
 registerSingleton(IChatLayoutService, ChatLayoutService, InstantiationType.Delayed);
+registerSingleton(IChatToolInsightsService, ChatToolInsightsService, InstantiationType.Delayed);
+
+// Register Chat Debug View
+const viewsRegistry = Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry);
+const viewContainersRegistry = Registry.as<IViewContainersRegistry>(ViewExtensions.ViewContainersRegistry);
+
+// Register the debug view in the panel (bottom area by default)
+const CHAT_DEBUG_VIEW_CONTAINER = viewContainersRegistry.registerViewContainer({
+	id: 'workbench.view.chatDebugContainer',
+	title: nls.localize2('chatDebug', "Chat Debug"),
+	icon: Codicon.debug,
+	order: 100,
+	ctorDescriptor: new SyncDescriptor(ViewPaneContainer, ['workbench.view.chatDebugContainer', { mergeViewWithContainerWhenSingleView: true }]),
+	hideIfEmpty: true,
+}, ViewContainerLocation.Panel, { doNotRegisterOpenCommand: true });
+
+viewsRegistry.registerViews([{
+	id: CHAT_DEBUG_VIEW_ID,
+	name: nls.localize2('chatDebugInsights', "Chat Tool Insights"),
+	ctorDescriptor: new SyncDescriptor(ChatDebugViewPane),
+	canToggleVisibility: true,
+	canMoveView: true,
+	containerIcon: Codicon.debug,
+	when: ChatContextKeys.enabled,
+}], CHAT_DEBUG_VIEW_CONTAINER);
 
 ChatWidget.CONTRIBS.push(ChatDynamicVariableModel);
